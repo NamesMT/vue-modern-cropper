@@ -66,16 +66,16 @@ jobs:
       - name: Use a recent npm (trusted publishing needs >= 11.5.1)
         run: npm install -g npm@latest
 
-      - name: Check the requested version
-        run: node scripts/check-release-version.mjs "$VERSION"
-
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Check the requested version
+        run: node scripts/check-release-version.mjs "$VERSION"
 
       - name: Lint
         # no test suite and no `typecheck` script here: eslint is the gate, and `vue-tsc`
         # type-checks `lib/` as part of the `build:lib` step below
-        run: pnpm run lint
+        run: pnpm run check
 
       - name: Build
         run: pnpm run build

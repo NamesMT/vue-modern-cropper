@@ -212,6 +212,9 @@ importers:
       sass:
         specifier: ^1.86.3
         version: 1.104.1
+      semver:
+        specifier: ^7.8.5
+        version: 7.8.5
       type-fest:
         specifier: ^5.9.0
         version: 5.9.0
