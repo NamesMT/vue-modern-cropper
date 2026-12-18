@@ -100,6 +100,7 @@ export default defineConfig(({ command: _command, mode }) => {
 
   return {
     root: './docs',
+    publicDir: mode === 'lib' ? false : resolve(import.meta.dirname, './public'),
     build: {
       outDir: resolve(import.meta.dirname, './dist-docs'),
     },

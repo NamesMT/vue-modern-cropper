@@ -47,7 +47,7 @@ Feel free to submit PRs to improve DX even more 😘.
 ## Usage
 ### Install
 ```sh
-pnpm add vue-modern-cropper
+pnpm add vue-modern-cropper cropperjs@^2 vue@^3.5
 ```
 
 ### Use

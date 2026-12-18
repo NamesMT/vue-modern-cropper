@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { CropperOptions } from 'cropperjs'
-import type { SetNonNullable } from 'type-fest'
 import Cropper from 'cropperjs'
-import { nextTick, onMounted, onUnmounted, reactive, ref, toRefs, useId, watch } from 'vue'
+import { onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
 
 export interface PassThroughOptions {
   /**
@@ -65,6 +64,7 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => { setTimeout(resolve, milliseconds) })
 }
 
+const sourceImage = useTemplateRef<HTMLImageElement>('sourceImage')
 const cropper = ref<Cropper>()
 const image = ref<ReturnType<Cropper['getCropperImage']>>()
 const canvas = ref<ReturnType<Cropper['getCropperCanvas']>>()
@@ -79,7 +79,7 @@ const cropperKeys = reactive({
   selections,
 })
 
-type MountedCropperKeys = SetNonNullable<typeof cropperKeys>
+type MountedCropperKeys = { [K in keyof typeof cropperKeys]: NonNullable<typeof cropperKeys[K]> }
 type CropperHook = (cropperKeys: MountedCropperKeys) => any
 function callHook(hook: CropperHook) {
   hook(cropperKeys as MountedCropperKeys)
@@ -94,10 +94,8 @@ function onCropperMounted(hook: CropperHook) {
     hooksList.push(hook)
 }
 
-onMounted(async () => {
-  await nextTick()
-
-  cropper.value = new Cropper(document.getElementById(id) as HTMLImageElement, passThrough?.cropper?.constructOptions)
+onMounted(() => {
+  cropper.value = new Cropper(sourceImage.value!, passThrough?.cropper?.constructOptions)
   image.value = cropper.value.getCropperImage()
   canvas.value = cropper.value.getCropperCanvas()
   selection.value = cropper.value.getCropperSelection()
@@ -114,7 +112,9 @@ onUnmounted(() => {
 
 // process top-level props (i.e: src, crossorigin)
 onCropperMounted(({ image }) => {
-  image.$image.crossOrigin = crossorigin
+  watch(() => crossorigin, (value) => {
+    image.$image.crossOrigin = value
+  }, { immediate: true })
 
   // Watch src and replace / recenter
   watch(() => src, (newSrc) => {
@@ -126,7 +126,7 @@ onCropperMounted(({ image }) => {
     image.$ready(() => sleep(0).then(() => image.$center('contain')))
 
     // Optional but nice to have, also change `src` of the original <img> element
-    document.getElementById(id)?.setAttribute('src', _newSrc)
+    sourceImage.value?.setAttribute('src', _newSrc)
   }, { immediate: true })
 })
 
@@ -202,11 +202,17 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
     // Handle event attributes
     if (/^on[a-z]+$/.test(_attribute)) {
       if (useEventListeners) {
-        element.addEventListener(_attribute.replace(/^on/, ''), value)
+        const event = _attribute.slice(2)
+        element.addEventListener(event, value)
+        onWatcherCleanup(() => element.removeEventListener(event, value))
       }
       else {
         // @ts-expect-error cannot assign to readonly property
         element[_attribute] = value
+        onWatcherCleanup(() => {
+          if (element[_attribute] === value)
+            Reflect.set(element, _attribute, null)
+        })
       }
       return
     }
@@ -224,7 +230,7 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
 
 <template>
   <div class="modern-cropper__wrapper">
-    <img :src="pixelData" v-bind="{ id, crossorigin }">
+    <img ref="sourceImage" :src="pixelData" v-bind="{ id, crossorigin }">
   </div>
 </template>
 
