@@ -1,10 +1,13 @@
 minimumReleaseAge: 0
 minimumReleaseAgeExcludePrune: true
 trustPolicy: no-downgrade
+enablePrePostScripts: true
 shellEmulator: true
 
 overrides:
   is-core-module: npm:@nolyfill/is-core-module@^1.0.39
+  # GHSA-238p-pmpm-9mq7. Remove once micromark-extension-math allows a patched KaTeX.
+  micromark-extension-math>katex: ^0.19.1
 
 allowBuilds:
   '@parcel/watcher': true

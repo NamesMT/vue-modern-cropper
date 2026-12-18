@@ -29,7 +29,7 @@ pnpm run build:docs          # vite build --mode docs -> dist-docs/ (the Pages a
 pnpm run prerelease          # = `build:lib`; the release workflow calls it
 pnpm run preview             # preview the built docs site
 pnpm run lint                # eslint (@antfu/eslint-config) — owns formatting; the only gate
-pnpm run prepublishOnly      # build:lib (fires automatically before `npm publish`)
+pnpm pack                    # prepack builds the library and its declarations
 pnpm run release:check 1.9.0 # validate a version against package.json
 pnpm run release:preview     # print the changelog the next release would get
 ```
@@ -105,7 +105,6 @@ push, GitHub release and npm publish (OIDC; one-time trusted-publisher setup in 
 - No test suite — no Vitest, no `test` or `test:types` script. `pnpm run lint` is the only static
   gate; `vue-tsc` type-checks `lib/` inside `build:lib`, which `release.yml` runs as its Build step.
 - `release.yml` runs Node 24; `docs.yml` runs Node 22.
-- `.npmrc` sets `enable-pre-post-scripts=true`, so `npm publish` re-runs `prepublishOnly`: the lib is
-  rebuilt during publishing, after the workflow's own Build step.
+- `prepack` runs `build:lib` before local packing and npm publication, even when `dist/` is missing.
 - changelogen runs with `--clean` and fails when `git status --porcelain` is non-empty; the generated
   `dist/`, `dist-docs/` and `docs/components.d.ts` are gitignored and do not count.

@@ -52,7 +52,7 @@
     "release:check": "node scripts/check-release-version.mjs",
     "release:preview": "pnpm dlx changelogen@latest",
     "prerelease": "pnpm run build:lib",
-    "prepublishOnly": "pnpm run build:lib"
+    "prepack": "pnpm run build:lib 1>&2"
   },
   "peerDependencies": {
     "cropperjs": "^2.0.0",
