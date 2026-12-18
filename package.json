@@ -72,7 +72,7 @@
     "eslint": "^10.10.0",
     "highlight.js": "^11.11.1",
     "sass": "^1.86.3",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "type-fest": "^5.9.0",
     "typescript": "^6.0.3",
     "unocss": "^66.0.0",
