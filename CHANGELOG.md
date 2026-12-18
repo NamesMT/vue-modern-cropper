@@ -1,3 +1,41 @@
+## v1.9.0
+
+[compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.8.1...v1.9.0)
+
+### 🩹 Fixes
+
+- **release:** Validate canonical versions and order prereleases with semver ([02a7308](https://github.com/NamesMT/vue-modern-cropper/commit/02a7308))
+- **release:** Validate notes before pushing the commit and tag atomically ([7d67ec3](https://github.com/NamesMT/vue-modern-cropper/commit/7d67ec3))
+- Clean up cropper listeners and make published Vue declarations self-contained ([da5ce1f](https://github.com/NamesMT/vue-modern-cropper/commit/da5ce1f))
+- Build the library before packing and patch the Markdown math dependency ([e5afb7e](https://github.com/NamesMT/vue-modern-cropper/commit/e5afb7e))
+- Mark GitHub prereleases and publish them to npm next ([5fac7c0](https://github.com/NamesMT/vue-modern-cropper/commit/5fac7c0))
+
+### 📖 Documentation
+
+- Add the working-method, conciseness and user-docs rules ([edca9a7](https://github.com/NamesMT/vue-modern-cropper/commit/edca9a7))
+- Add the three-tier docs convention ([5159fa9](https://github.com/NamesMT/vue-modern-cropper/commit/5159fa9))
+- **agent:** Canonical section names and order, and the method inline ([b0241ce](https://github.com/NamesMT/vue-modern-cropper/commit/b0241ce))
+- **agents:** Bound code-comment length, not just its topic ([239cc67](https://github.com/NamesMT/vue-modern-cropper/commit/239cc67))
+- Re-baseline agent docs onto canonical blocks ([a0485b8](https://github.com/NamesMT/vue-modern-cropper/commit/a0485b8))
+
+### 🏡 Chore
+
+- Refresh Vite and Vue and declare the MIT license and style injection ([8cddb80](https://github.com/NamesMT/vue-modern-cropper/commit/8cddb80))
+
+### ✅ Tests
+
+- **release:** Distinguish invalid versions from non-increasing updates ([5d8c11c](https://github.com/NamesMT/vue-modern-cropper/commit/5d8c11c))
+
+### 🤖 CI
+
+- Reuse the exact Pages build on deployment retries ([feed705](https://github.com/NamesMT/vue-modern-cropper/commit/feed705))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+- Codex
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.8.1
 
 [compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.8.0...v1.8.1)
