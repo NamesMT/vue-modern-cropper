@@ -1,6 +1,6 @@
 import type { App, Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, onMounted, reactive, ref, shallowRef } from 'vue'
+import { createApp, h, nextTick, onMounted, reactive, ref, shallowRef } from 'vue'
 import ModernCropper from '../lib/ModernCropper.vue'
 
 type CropperInstance = InstanceType<typeof ModernCropper>
@@ -93,5 +93,63 @@ describe('passThrough', () => {
     await settle()
     expect(errors).toEqual([])
     expect(document.querySelector('#applied-after-image')).not.toBeNull()
+  })
+
+  it.each([
+    ['initialCoverage', 0.8, 0.5],
+    ['initial-coverage', 0.8, 0.5],
+    ['initialCoverage', '0.8', '0.5'],
+    ['initialAspectRatio', Number.NaN, 2],
+    ['initialAspectRatio', null, 2],
+  ])('resets the selection when %s changes from %s, not on every render', async (name, value, changed) => {
+    const passThrough = (value: unknown) => ({ selection: { attributes: { [name]: value } } })
+    const props = reactive({ src: '/a.jpg', passThrough: passThrough(value) })
+    const { cropper } = mount(props)
+    await settle()
+    const reset = vi.spyOn(cropper.value!.selection!, '$reset')
+
+    props.passThrough = passThrough(value)
+    await nextTick()
+    expect(reset).not.toHaveBeenCalled()
+
+    props.passThrough = passThrough(changed)
+    await nextTick()
+    expect(reset).toHaveBeenCalledOnce()
+  })
+
+  it.each(['src first', 'passThrough first'])('resets the crop for a new src when initial values are passed inline (%s)', async (order) => {
+    const src = ref('/a.jpg')
+    const renders = ref(0)
+    const cropper = shallowRef<CropperInstance>()
+    const inline = () => ({ selection: { attributes: { initialCoverage: 0.8 } } })
+    mount({}, () => {
+      void renders.value
+      return h(ModernCropper, order === 'src first'
+        ? { ref: cropper, src: src.value, passThrough: inline() }
+        : { ref: cropper, passThrough: inline(), src: src.value })
+    })
+    await settle()
+    const reset = vi.spyOn(cropper.value!.selection!, '$reset')
+
+    src.value = '/b.jpg'
+    await settle()
+    expect(reset).toHaveBeenCalledOnce()
+
+    renders.value++
+    await settle()
+    expect(reset).toHaveBeenCalledOnce()
+  })
+
+  it('replaces an event handler that has the same source text', async () => {
+    const calls: string[] = []
+    const handler = (name: string) => () => calls.push(name)
+    const props = reactive({ src: '/a.jpg', passThrough: { selection: { attributes: { onchange: handler('first') } } } })
+    const { cropper } = mount(props)
+    await settle()
+    props.passThrough = { selection: { attributes: { onchange: handler('second') } } }
+    await nextTick()
+    calls.length = 0
+    cropper.value!.selection!.dispatchEvent(new Event('change'))
+    expect(calls).toEqual(['second'])
   })
 })
