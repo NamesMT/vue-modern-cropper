@@ -1,3 +1,25 @@
+## v1.9.1
+
+[compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.9.0...v1.9.1)
+
+### 🩹 Fixes
+
+- Create the cropper when the image appears after mount ([e33f230](https://github.com/NamesMT/vue-modern-cropper/commit/e33f230))
+- Accept initialFit and initialCenterSize on the image ([89ae3f1](https://github.com/NamesMT/vue-modern-cropper/commit/89ae3f1))
+- Keep the user's crop when the parent re-renders ([1c42ec7](https://github.com/NamesMT/vue-modern-cropper/commit/1c42ec7))
+- Release keyboard shortcuts on unmount ([9a28747](https://github.com/NamesMT/vue-modern-cropper/commit/9a28747))
+- Restore the 1.8.1 starting selection and never replace a restored crop ([792c6fe](https://github.com/NamesMT/vue-modern-cropper/commit/792c6fe))
+
+### 🤖 CI
+
+- Check npm provenance metadata and support guarded publish-only retries ([978d6c7](https://github.com/NamesMT/vue-modern-cropper/commit/978d6c7))
+- Run release checks on pull requests and main with read-only permissions ([29267be](https://github.com/NamesMT/vue-modern-cropper/commit/29267be))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.9.0
 
 [compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.8.1...v1.9.0)
