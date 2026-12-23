@@ -229,7 +229,8 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
     element.setAttribute(_attribute, value)
   })
 
-  if (doReset) {
+  // Only selections have `$reset`, the image re-centers itself
+  if (doReset && '$reset' in element) {
     console.warn(`[ModernCropper]: "initial"-type attribute detected, will call $reset()`)
     // @ts-expect-error $reset don't exist on HTMLElement
     element.$reset()
