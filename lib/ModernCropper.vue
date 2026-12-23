@@ -95,7 +95,10 @@ function onCropperMounted(hook: CropperHook) {
 }
 
 const scope = getCurrentScope()!
-function createCropper() {
+async function createCropper() {
+  // Let the placeholder load first: cropperjs sizes the selection from whatever it can measure right away
+  await nextTick()
+
   if (!sourceImage.value || cropper.value)
     return
 
