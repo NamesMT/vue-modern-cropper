@@ -42,10 +42,18 @@ afterEach(() => {
 })
 
 describe('creating the cropper', () => {
-  it('is ready in the parent\'s onMounted', () => {
-    const readyOnMounted = vi.fn()
-    mount({ src: '/a.jpg' }, undefined, cropper => readyOnMounted(cropper?.cropperMounted))
-    expect(readyOnMounted).toHaveBeenCalledWith(true)
+  it('is ready one tick after the parent\'s onMounted, as the README shows', async () => {
+    const { cropper } = mount({ src: '/a.jpg' })
+    await nextTick()
+    expect(cropper.value!.cropperMounted).toBe(true)
+  })
+
+  it('does nothing when unmounted before the first tick', async () => {
+    mount({ src: '/a.jpg' }).app.unmount()
+    apps = []
+    await settle()
+    expect(errors).toEqual([])
+    expect(document.querySelector('cropper-canvas')).toBeNull()
   })
 
   it('waits for the image when the template renders after onMounted, as Nuxt client components do', async () => {
@@ -81,6 +89,80 @@ describe('creating the cropper', () => {
     props.src = '/c.jpg'
     await settle()
     expect(image.getAttribute('src')).toBe('/b.jpg')
+  })
+})
+
+describe('initial selection', () => {
+  const box = (cropper: { value?: CropperInstance }) => {
+    const { x, y, width, height } = cropper.value!.selection!
+    return [x, y, width, height]
+  }
+
+  let placeholderLoaded: boolean
+  const mountInLayout: typeof mount = (...args) => {
+    queueMicrotask(() => { placeholderLoaded = true })
+    return mount(...args)
+  }
+
+  beforeEach(() => {
+    // Mimics Chromium with a 400x400 canvas: the placeholder loads a microtask after rendering, and an
+    // image only gets its final box once cropperjs has handled its load.
+    placeholderLoaded = false
+    const isPlaceholder = (image: Element) => !!image.getAttribute('src')?.startsWith('data:')
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+      return !isPlaceholder(this) || placeholderLoaded
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName !== 'CROPPER-IMAGE' || (this as HTMLElement).style.width)
+        return new DOMRect(0, 0, 400, 400)
+      return isPlaceholder(this) ? new DOMRect(199.5, 199.5, 1, 1) : new DOMRect(-242, -95, 884, 590)
+    })
+  })
+
+  it.each(['', '/a.jpg'])('fits the canvas, starting with src "%s"', async (src) => {
+    const props = reactive({ src })
+    const { cropper } = mountInLayout(props)
+    await settle()
+    expect(box(cropper)).toEqual([100, 100, 200, 200])
+    props.src = '/b.jpg'
+    await settle()
+    expect(box(cropper)).toEqual([100, 100, 200, 200])
+  })
+
+  it('keeps a crop restored when the photo is ready', async () => {
+    const { cropper } = mountInLayout({ src: '/a.jpg' }, undefined, cropper =>
+      cropper!.onCropperMounted(({ image, selection }) => {
+        image.$ready(() => selection.$change(30, 40, 60, 70))
+      }))
+    await settle()
+    expect(box(cropper).slice(2)).toEqual([60, 70])
+  })
+
+  it('keeps a crop restored right after mount while the photo is loading', async () => {
+    let loaded = false
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+      return loaded || (placeholderLoaded && !!this.getAttribute('src')?.startsWith('data:'))
+    })
+    const { cropper } = mountInLayout({ src: '/a.jpg' })
+    await nextTick()
+    cropper.value!.selection!.$change(30, 40, 60, 70)
+    await settle()
+    loaded = true
+    cropper.value!.image!.$image.dispatchEvent(new Event('load'))
+    await settle()
+    expect(box(cropper).slice(2)).toEqual([60, 70])
+  })
+
+  it('keeps the user\'s crop when the photo is cleared and set again', async () => {
+    const props = reactive({ src: '/a.jpg' })
+    const { cropper } = mountInLayout(props)
+    await settle()
+    cropper.value!.selection!.$change(10, 20, 60, 70)
+    for (const src of ['', '/b.jpg']) {
+      props.src = src
+      await settle()
+      expect(box(cropper)).toEqual([10, 20, 60, 70])
+    }
   })
 })
 
