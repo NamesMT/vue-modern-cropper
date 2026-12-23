@@ -104,8 +104,7 @@ jobs:
         run: node scripts/check-release-version.mjs "$VERSION"
 
       - name: Lint
-        # no test suite and no `typecheck` script here: eslint is the gate, and `vue-tsc`
-        # type-checks `lib/` as part of the `build:lib` step below
+        # runs lint and the unit tests; `vue-tsc` type-checks `lib/` as part of the `build:lib` step below
         run: pnpm run check
 
       - name: Build and validate the npm tarball

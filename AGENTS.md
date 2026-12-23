@@ -28,7 +28,9 @@ pnpm run build:lib           # vite build --mode lib + vue-tsc -> dist/ (what sh
 pnpm run build:docs          # vite build --mode docs -> dist-docs/ (the Pages artifact)
 pnpm run prerelease          # = `build:lib`; the release workflow calls it
 pnpm run preview             # preview the built docs site
-pnpm run lint                # eslint (@antfu/eslint-config) — owns formatting; the only gate
+pnpm run lint                # eslint (@antfu/eslint-config) — owns formatting
+pnpm run test                # vitest in jsdom, against `lib/` source
+pnpm run check               # release-script checks + lint + test; what CI and the release run
 pnpm pack                    # prepack builds the library and its declarations
 pnpm run release:check 1.9.0 # validate a version against package.json
 pnpm run release:preview     # print the changelog the next release would get
@@ -39,6 +41,7 @@ pnpm run release:preview     # print the changelog the next release would get
 - `lib/index.ts` — entry (re-exports `ModernCropper` default + named); `lib/ModernCropper.vue` — the
   whole component.
 - `docs/` — Vite demo app (`App.vue`, `components/`, `composables/`, `plugins/`).
+- `test/` — Vitest suite; `vitest.config.ts` is separate because `vite.config.ts` has its root in `docs/`.
 - `scripts/check-release-version.mjs`, `scripts/release-notes.mjs` — release-workflow helpers.
 - `vite.config.ts` — one config, two modes: `lib` (bundles to `dist/`, CSS inlined at runtime) and
   the docs build (to `dist-docs/`); `unocss.config.ts` drives UnoCSS.
@@ -102,8 +105,10 @@ push, GitHub release and npm publish (OIDC; one-time trusted-publisher setup in 
 
 ## Gotchas
 
-- No test suite — no Vitest, no `test` or `test:types` script. `pnpm run lint` is the only static
-  gate; `vue-tsc` type-checks `lib/` inside `build:lib`, which `release.yml` runs as its Build step.
+- `test/` runs in jsdom with image loading stubbed and no layout: check sizes, positions and Nuxt
+  hydration in a real browser.
+- No `test:types` script: `vue-tsc` type-checks `lib/` only, inside `build:lib`, which `release.yml`
+  runs as its Build step.
 - `release.yml` runs Node 24; `docs.yml` runs Node 22.
 - `prepack` runs `build:lib` before local packing and npm publication, even when `dist/` is missing.
 - changelogen runs with `--clean` and fails when `git status --porcelain` is non-empty; the generated

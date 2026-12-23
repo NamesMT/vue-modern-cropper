@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CropperOptions } from 'cropperjs'
 import Cropper from 'cropperjs'
-import { onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
+import { getCurrentScope, onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
 
 export interface PassThroughOptions {
   /**
@@ -94,17 +94,26 @@ function onCropperMounted(hook: CropperHook) {
     hooksList.push(hook)
 }
 
-onMounted(() => {
-  cropper.value = new Cropper(sourceImage.value!, passThrough?.cropper?.constructOptions)
+const scope = getCurrentScope()!
+function createCropper() {
+  if (!sourceImage.value || cropper.value)
+    return
+
+  cropper.value = new Cropper(sourceImage.value, passThrough?.cropper?.constructOptions)
   image.value = cropper.value.getCropperImage()
   canvas.value = cropper.value.getCropperCanvas()
   selection.value = cropper.value.getCropperSelection()
   selections.value = cropper.value.getCropperSelections()
 
   cropperMounted.value = true
-  hooksList.forEach(callHook)
+  // Keeps watchers created by hooks tied to this component when we get here outside of `onMounted`
+  scope.run(() => hooksList.forEach(callHook))
   hooksList = []
-})
+}
+
+onMounted(createCropper)
+// Nuxt client components render the template after `onMounted` while hydrating
+watch(sourceImage, createCropper, { flush: 'post' })
 
 onUnmounted(() => {
   cropper.value?.destroy()
