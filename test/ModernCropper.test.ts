@@ -153,3 +153,17 @@ describe('passThrough', () => {
     expect(calls).toEqual(['second'])
   })
 })
+
+it('releases the arrow keys on unmount when keyboard is on', async () => {
+  const { app } = mount({ src: '/a.jpg', passThrough: { selection: { attributes: { keyboard: true } } } })
+  await settle()
+  const press = () => {
+    const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+    document.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(press()).toBe(true)
+  app.unmount()
+  await settle()
+  expect(press()).toBe(false)
+})
