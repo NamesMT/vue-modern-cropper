@@ -83,3 +83,15 @@ describe('creating the cropper', () => {
     expect(image.getAttribute('src')).toBe('/b.jpg')
   })
 })
+
+describe('passThrough', () => {
+  it.each(['initialFit', 'initialCenterSize'])('accepts %s on the image and keeps applying later options', async (name) => {
+    mount({ src: '/a.jpg', passThrough: {
+      image: { attributes: { [name]: 'cover' } },
+      selection: { attributes: { id: 'applied-after-image' } },
+    } })
+    await settle()
+    expect(errors).toEqual([])
+    expect(document.querySelector('#applied-after-image')).not.toBeNull()
+  })
+})
