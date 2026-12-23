@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CropperOptions } from 'cropperjs'
 import Cropper from 'cropperjs'
-import { getCurrentScope, onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
+import { getCurrentScope, nextTick, onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
 
 export interface PassThroughOptions {
   /**
@@ -119,6 +119,9 @@ onUnmounted(() => {
   cropper.value?.destroy()
 })
 
+// Trails `src` until all watchers have seen a change, whichever order they run in
+let settledSrc = src
+
 // process top-level props (i.e: src, crossorigin)
 onCropperMounted(({ image }) => {
   watch(() => crossorigin, (value) => {
@@ -127,6 +130,8 @@ onCropperMounted(({ image }) => {
 
   // Watch src and replace / recenter
   watch(() => src, (newSrc) => {
+    nextTick(() => { settledSrc = newSrc })
+
     if (!newSrc)
       console.warn(`[ModernCropper]: 'src' is empty, will fallback to pixel data to avoid error fetch.`)
     const _newSrc = newSrc || pixelData
@@ -191,18 +196,38 @@ defineExpose(reactive({
   onCropperMounted,
 }) as DiscriminatedExpose)
 
+function _isAttributeApplied(element: HTMLElement, attribute: string, value: unknown) {
+  // cropperjs exposes `initial-coverage` as `initialCoverage`
+  const property = attribute.replaceAll(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
+  const currentValue = Reflect.get(element, property) ?? element.getAttribute(attribute)
+
+  if (currentValue === value)
+    return true
+  if (value === false || value === null)
+    return !element.hasAttribute(attribute)
+  // Attributes are strings, but cropperjs converts some to numbers. Handlers must match by identity.
+  return typeof value !== 'function' && String(currentValue) === String(value)
+}
+
 function _setElementAttributes(element: HTMLElement, attributes: Record<any, any>) {
   let doReset = false
 
   Object.entries(attributes).forEach(([attribute, value]) => {
     // Convert camelCase to kebab-case
     const _attribute = attribute.replaceAll(/([a-z])([A-Z])/g, (_match, p1: string, p2: string) => `${p1}-${p2.toLowerCase()}`) as keyof HTMLElement
-    const currentValue = element[_attribute] ?? element.getAttribute(_attribute)
 
-    if (value === undefined || currentValue === value)
+    if (value === undefined)
       return
 
-    if (_attribute.includes('initial') && resetOnInitialAttributes)
+    const isInitial = _attribute.includes('initial') && resetOnInitialAttributes
+    // A new image starts over from the initial values, a mere re-render keeps the user's crop
+    if (isInitial && typeof value === 'number' && src !== settledSrc)
+      doReset = true
+
+    if (_isAttributeApplied(element, _attribute, value))
+      return
+
+    if (isInitial)
       doReset = true
 
     if (value === false || value === null)
