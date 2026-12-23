@@ -116,6 +116,8 @@ onMounted(createCropper)
 watch(sourceImage, createCropper, { flush: 'post' })
 
 onUnmounted(() => {
+  // cropperjs keeps its document keydown listener until `keyboard` is turned off
+  cropper.value?.getCropperSelections()?.forEach((selection) => { selection.keyboard = false })
   cropper.value?.destroy()
 })
 
