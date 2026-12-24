@@ -533,6 +533,40 @@ describe('removing a passThrough option', () => {
     expect([selection.width, selection.height]).toEqual([100, 50])
   })
 
+  it.each([1, 2])('falls back to the value `selection` still has when `selections` with %d is removed', async (shared) => {
+    const own = { selection: { attributes: { aspectRatio: 1 } } }
+    const { selection, pass } = await mountSelection({})
+    await pass({ ...own, selections: { attributes: { aspectRatio: shared } } })
+    expect(selection.aspectRatio).toBe(shared)
+    await pass(own)
+    expect(selection.aspectRatio).toBe(1)
+    await pass({})
+    expect(selection.aspectRatio || 0).toBe(0)
+  })
+
+  it('restores the default when `selection` and `selections` are removed together', async () => {
+    const both = { attributes: { aspectRatio: 1 } }
+    const { selection, pass } = await mountSelection({})
+    await pass({ selection: both, selections: both })
+    await pass(undefined)
+    expect(selection.aspectRatio || 0).toBe(0)
+  })
+
+  it('keeps the rotation of the image when a limit is lifted', async () => {
+    const props = reactive<Record<string, any>>({ src: '/a.jpg', passThrough: { image: { attributes: { maxInset: '100%' } } } })
+    const { cropper } = mount(props)
+    await settle()
+    const image = cropper.value!.image!
+    image.$image.dispatchEvent(new Event('load'))
+    await settle()
+    image.$rotate('30deg')
+    const transform = image.$getTransform()
+    props.passThrough = {}
+    await settle()
+    expect(image.maxInset).toBe('auto')
+    expect(image.$getTransform()).toEqual(transform)
+  })
+
   it('leaves positions, initial values and values changed since alone', async () => {
     const { selection, pass } = await mountSelection({ width: 70, initialCoverage: 0.8, aspectRatio: 1 })
     const reset = vi.spyOn(selection, '$reset')

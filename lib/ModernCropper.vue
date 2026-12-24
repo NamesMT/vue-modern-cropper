@@ -348,6 +348,9 @@ const statefulAttributes = /^(?:x|y|width|height|active|src|style)$|initial|^on/
 // Values from before any passThrough option replaced them
 const originalValues = new WeakMap<HTMLElement, Map<string, { attribute: string | null, property: unknown }>>()
 
+// What `selection` and `selections` each apply, as both can set the same option of an element
+const appliedOptions = new WeakMap<HTMLElement, Record<string, unknown>[]>()
+
 function _rememberOriginal(element: HTMLElement, attribute: string) {
   const originals = originalValues.get(element) ?? new Map()
   originalValues.set(element, originals)
@@ -371,6 +374,8 @@ function _restoreOriginal(element: HTMLElement, attribute: string) {
 
 function _watchPassThrough(element: HTMLElement, getOptions: () => { attributes?: Record<string, any> } | undefined) {
   let applied: Record<string, unknown> = {}
+  const allApplied = appliedOptions.get(element) ?? []
+  appliedOptions.set(element, allApplied)
 
   watch(getOptions, (options) => {
     const attributes: Record<string, unknown> = {}
@@ -380,12 +385,24 @@ function _watchPassThrough(element: HTMLElement, getOptions: () => { attributes?
         attributes[attribute.replaceAll(/([a-z])([A-Z])/g, (_match, p1: string, p2: string) => `${p1}-${p2.toLowerCase()}`)] = value
     })
 
+    const image = '$setTransform' in element ? element as MountedCropperKeys['image'] : undefined
+    const transform = image?.$getTransform()
     Object.entries(applied).forEach(([attribute, value]) => {
       // Leave a value alone when something else changed it since
-      if (!(attribute in attributes) && !statefulAttributes.test(attribute) && _isAttributeApplied(element, attribute, value))
+      if (attribute in attributes || statefulAttributes.test(attribute) || !_isAttributeApplied(element, attribute, value))
+        return
+      const other = allApplied.find(options => options !== applied && attribute in options)
+      if (other)
+        _setElementAttributes(element, { [attribute]: other[attribute] })
+      else
         _restoreOriginal(element, attribute)
+      // cropperjs refits the image when a limit changes, but lifting one is no reason to drop the user's rotation
+      if (image && /^(?:max|min)-(?:fit|inset)$/.test(attribute))
+        image.$nextTick(() => image.$setTransform(transform!))
     })
     _setElementAttributes(element, attributes)
+
+    allApplied.splice(0, Infinity, ...allApplied.filter(options => options !== applied), attributes)
     applied = attributes
   }, { deep: true, immediate: true })
 }
