@@ -63,10 +63,6 @@ const fallbackId = `ModernCropper${useId()}`
 
 const pixelData = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
 
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => { setTimeout(resolve, milliseconds) })
-}
-
 const sourceImage = useTemplateRef<HTMLImageElement>('sourceImage')
 const cropper = ref<Cropper>()
 const image = ref<ReturnType<Cropper['getCropperImage']>>()
@@ -136,7 +132,16 @@ onCropperMounted(({ image }) => {
     image.$image.crossOrigin = value
   }, { immediate: true })
 
-  // Watch src and replace / recenter
+  // cropperjs centers a loaded image with its configured fit, but on top of the previous image's transform.
+  // Capture listeners run before the one of cropperjs.
+  let isTransformStale = false
+  image.$image.addEventListener('load', () => {
+    if (isTransformStale)
+      _resetTransform(image)
+    isTransformStale = false
+  }, { capture: true })
+
+  // Watch src and replace
   watch(() => src, (newSrc) => {
     nextTick(() => { settledSrc = newSrc })
 
@@ -144,8 +149,8 @@ onCropperMounted(({ image }) => {
       console.warn(`[ModernCropper]: 'src' is empty, will fallback to pixel data to avoid error fetch.`)
     const _newSrc = newSrc || pixelData
 
+    isTransformStale = true
     image.setAttribute('src', _newSrc)
-    image.$ready(() => sleep(0).then(() => image.$center('contain')))
 
     // Optional but nice to have, also change `src` of the original <img> element
     sourceImage.value?.setAttribute('src', _newSrc)
@@ -203,6 +208,14 @@ defineExpose(reactive({
   cropperMounted,
   onCropperMounted,
 }) as DiscriminatedExpose)
+
+function _resetTransform(image: MountedCropperKeys['image']) {
+  // cropperjs ignores transforms when every kind of them is turned off
+  const { translatable } = image
+  image.translatable = true
+  image.$resetTransform()
+  image.translatable = translatable
+}
 
 function _isAttributeApplied(element: HTMLElement, attribute: string, value: unknown) {
   // cropperjs exposes `initial-coverage` as `initialCoverage`
@@ -262,7 +275,7 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
     element.setAttribute(_attribute, value)
   })
 
-  // Only selections have `$reset`, the image re-centers itself
+  // Only selections have `$reset`, the image centers itself on load
   if (doReset && '$reset' in element) {
     console.warn(`[ModernCropper]: "initial"-type attribute detected, will call $reset()`)
     // @ts-expect-error $reset don't exist on HTMLElement

@@ -181,6 +181,70 @@ describe('initial selection', () => {
   })
 })
 
+describe('a loaded image', () => {
+  const canvasSize = { width: 400, height: 200 }
+
+  // Lays out the image from its transform, as a browser does (rotations in quarter turns only)
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const { width, height } = canvasSize
+      if (this.tagName !== 'CROPPER-IMAGE')
+        return new DOMRect(0, 0, width, height)
+      const [a, b, c, d, e, f] = (this as any).$getTransform()
+      const imageWidth = Math.abs(1200 * a) + Math.abs(800 * c)
+      const imageHeight = Math.abs(1200 * b) + Math.abs(800 * d)
+      return new DOMRect(600 + e - imageWidth / 2, 400 + f - imageHeight / 2, imageWidth, imageHeight)
+    })
+  })
+
+  const load = async (cropper: { value?: CropperInstance }) => {
+    cropper.value!.image!.$image.dispatchEvent(new Event('load'))
+    await settle()
+  }
+  const box = (cropper: { value?: CropperInstance }) => {
+    const { x, y, width, height } = cropper.value!.image!.getBoundingClientRect()
+    return [x, y, width, height].map(value => Math.round(value))
+  }
+
+  it.each([
+    [{}, [50, 0, 300, 200]],
+    [{ initialFit: 'contain' }, [50, 0, 300, 200]],
+    [{ initialFit: 'cover' }, [0, -33, 400, 267]],
+    [{ initialCenterSize: 'cover' }, [0, -33, 400, 267]],
+    [{ initialFit: 'fill' }, [0, 0, 400, 200]],
+    [{ initialFit: 'none' }, [-400, -300, 1200, 800]],
+    [{ initialFit: 'none', rotatable: false, scalable: false, skewable: false, translatable: false }, [-400, -300, 1200, 800]],
+    [{ initialFit: 'scale-down' }, [50, 0, 300, 200]],
+  ])('is fitted with %o, also after a rotated one', async (attributes, expected) => {
+    const props = reactive({ src: '/a.jpg', passThrough: { image: { attributes } } })
+    const { cropper } = mount(props)
+    await settle()
+    await load(cropper)
+    expect(box(cropper)).toEqual(expected)
+
+    cropper.value!.image!.$rotate('90deg').$move(10, 20)
+    props.src = '/b.jpg'
+    await settle()
+    await load(cropper)
+    expect(box(cropper)).toEqual(expected)
+  })
+
+  it('keeps the user\'s rotation when the same image loads again', async () => {
+    const props = reactive({ src: '/a.jpg', crossorigin: 'anonymous' })
+    const { cropper } = mount(props)
+    await settle()
+    await load(cropper)
+    cropper.value!.image!.$rotate('90deg')
+    const before = cropper.value!.image!.$getTransform()
+    props.crossorigin = 'use-credentials'
+    await settle()
+    await load(cropper)
+    const after = cropper.value!.image!.$getTransform()
+    expect(Math.sign(after[1])).toBe(Math.sign(before[1]))
+    expect(after[1]).not.toBe(0)
+  })
+})
+
 describe('passThrough', () => {
   it.each(['initialFit', 'initialCenterSize'])('accepts %s on the image and keeps applying later options', async (name) => {
     mount({ src: '/a.jpg', passThrough: {
