@@ -179,10 +179,13 @@ onCropperMounted(({ image, canvas }) => {
     hasShownImage ||= !!src
 
     const wasVisible = _hasSize(canvas)
+    const transform = image.$getTransform()
+    // Straight again means that the caller already undid the previous turn
+    const turn = _isTurned(transform, image) ? _getChange(previousTransform, transform) : identityMatrix
     if (_hasCustomFit(image) && wasVisible)
-      _replaceTurn(image, _getChange(previousTransform, image.$getTransform()), 1)
+      _replaceTurn(image, turn, 1)
     else if (_isTurned(previousTransform, image))
-      _replaceTurn(image, _getChange(previousTransform, image.$getTransform()))
+      _replaceTurn(image, turn)
 
     // cropperjs runs `$ready()` callbacks and sets the initial selection in timeouts it starts after this listener
     await sleep(0)
@@ -265,7 +268,10 @@ function _hasCustomFit(image: MountedCropperKeys['image']) {
 
 // Rotated, flipped, skewed or stretched by the user
 function _isTurned([a, b, c, d]: number[], image: MountedCropperKeys['image']) {
-  return b !== 0 || c !== 0 || a < 0 || d < 0 || (a !== d && _getInitialFit(image) !== 'fill')
+  // Undoing a rotation leaves rounding errors
+  const tolerance = 1e-9 * Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d))
+  return Math.abs(b) > tolerance || Math.abs(c) > tolerance || a < 0 || d < 0
+    || (Math.abs(a - d) > tolerance && _getInitialFit(image) !== 'fill')
 }
 
 // The matrix that turns `from` into `to` when multiplied onto it, without the translation
