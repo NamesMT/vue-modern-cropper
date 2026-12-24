@@ -3,6 +3,17 @@ import type { CropperOptions } from 'cropperjs'
 import Cropper from 'cropperjs'
 import { getCurrentScope, nextTick, onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
 
+/**
+ * Events of cropperjs that DOM elements have no `on*` property for
+ */
+export interface CropperEventHandlers {
+  onaction?: (event: CustomEvent) => any
+  onactionstart?: (event: CustomEvent) => any
+  onactionmove?: (event: CustomEvent) => any
+  onactionend?: (event: CustomEvent) => any
+  ontransform?: (event: CustomEvent) => any
+}
+
 export interface PassThroughOptions {
   /**
    * The `new Cropper()` class construction
@@ -12,22 +23,22 @@ export interface PassThroughOptions {
   /**
    * The cropper-image element
    */
-  image?: { attributes?: Partial<ReturnType<Cropper['getCropperImage']> & { class: string }> }
+  image?: { attributes?: Partial<ReturnType<Cropper['getCropperImage']> & { class: string } & CropperEventHandlers> }
 
   /**
    * The cropper-canvas element
    */
-  canvas?: { attributes?: Partial<ReturnType<Cropper['getCropperCanvas']> & { class: string }> }
+  canvas?: { attributes?: Partial<ReturnType<Cropper['getCropperCanvas']> & { class: string } & CropperEventHandlers> }
 
   /**
    * The (first) cropper-selection element
    */
-  selection?: { attributes?: Partial<ReturnType<Cropper['getCropperSelection']> & { class: string }> }
+  selection?: { attributes?: Partial<ReturnType<Cropper['getCropperSelection']> & { class: string } & CropperEventHandlers> }
 
   /**
    * All cropper-selection elements
    */
-  selections?: { attributes?: Partial<ReturnType<Cropper['getCropperSelection']> & { class: string }> }
+  selections?: { attributes?: Partial<ReturnType<Cropper['getCropperSelection']> & { class: string } & CropperEventHandlers> }
 }
 
 const {
@@ -51,6 +62,8 @@ const {
   resetOnInitialAttributes?: boolean
   /**
    * Use event listeners instead of direct property assignment for event attributes (onchange etc)
+   *
+   * Events without such a property (onaction etc) always use event listeners
    * @default false
    */
   useEventListeners?: boolean
@@ -286,7 +299,7 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
 
     // Handle event attributes
     if (/^on[a-z]+$/.test(_attribute)) {
-      if (useEventListeners) {
+      if (useEventListeners || !(_attribute in element)) {
         const event = _attribute.slice(2)
         element.addEventListener(event, value)
         onWatcherCleanup(() => element.removeEventListener(event, value))
