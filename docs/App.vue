@@ -38,7 +38,7 @@ const importSnippet = `import { ModernCropper } from 'vue-modern-cropper'`
 const demoCode0 = `
 // Register it globally
 ${importSnippet}
-Vue.component(ModernCropper)
+createApp(App).component('ModernCropper', ModernCropper).mount('#app')
 
 /* SomeComponent.vue */
 // Or you could import it locally
@@ -53,7 +53,7 @@ onMounted(async () => {
 
   // Use onCropperMounted to execute hooks as soon as the cropper APIs is available
   cropper.value!.onCropperMounted(({ cropper, image, canvas, selection, selections }) => {
-    selection.$toCanvas().then(canvas => console.log('cropped:', canvas.toDataURL()))
+    selection.addEventListener('change', event => console.log('selected:', event.detail))
   })
 
   // Or access them directly through the ref, you need to make sure they are available though
@@ -65,6 +65,8 @@ onMounted(async () => {
   ref="cropper"
   class="w-80 h-40"
   :src="imgSrc"
+  @ready="({ image, selection }) => console.log('loaded and fitted')"
+  @error="error => console.error(error.message)"
   :pass-through="{
     cropper: { constructOptions: undefined },
     image: { attributes: { class: 'blur' } },
@@ -80,6 +82,11 @@ onMounted(async () => {
   :is="h('cropper-viewer', { selection: '#cropper-selection-86' })"
 />
 ...
+
+// Export the selection at the full resolution of the image
+const { image, selection } = cropper.value
+const [a, b] = image.$getTransform()
+const canvas = await selection.$toCanvas({ width: Math.round(selection.width / Math.hypot(a, b)) })
 `
 </script>
 

@@ -29,6 +29,10 @@ So I created this.
   - [Usage](#usage)
     - [Install](#install)
     - [Use](#use)
+    - [Events](#events)
+    - [Export the crop](#export-the-crop)
+    - [Fit the image](#fit-the-image)
+    - [Change options](#change-options)
   - [Releasing](#releasing)
   - [License](#license)
 
@@ -55,7 +59,7 @@ pnpm add vue-modern-cropper cropperjs@^2 vue@^3.5
 ```ts
 // Register it globally
 import { ModernCropper } from 'vue-modern-cropper'
-Vue.component(ModernCropper)
+createApp(App).component('ModernCropper', ModernCropper).mount('#app')
 
 /* SomeComponent.vue */
 // Or you could import it locally
@@ -72,7 +76,7 @@ onMounted(async () => {
 
   // Use onCropperMounted to execute hooks as soon as the cropper APIs is available
   cropper.value!.onCropperMounted(({ cropper, image, canvas, selection, selections }) => {
-    selection.$toCanvas().then(canvas => console.log('cropped:', canvas.toDataURL()))
+    selection.addEventListener('change', event => console.log('selected:', event.detail))
   })
 
   // Or access them directly through the ref, you need to make sure they are available though
@@ -85,6 +89,8 @@ onMounted(async () => {
   ref="cropper"
   class="w-80 h-40"
   :src="imgSrc"
+  @ready="({ image, selection }) => console.log('loaded and fitted')"
+  @error="error => console.error(error.message)"
   :pass-through="{
     cropper: { constructOptions: undefined },
     image: { attributes: { class: 'blur' } },
@@ -102,6 +108,41 @@ onMounted(async () => {
 ...
 
 ```
+
+### Events
+| event | payload | when |
+| --- | --- | --- |
+| `ready` | `{ cropper, image, canvas, selection, selections }` | the image of a new `src` is loaded and fitted; the place to restore a saved crop |
+| `error` | `Error` | the image failed to load; set another `src` to recover |
+
+An empty `src` emits neither.
+
+### Export the crop
+`selection.$toCanvas()` exports at the size shown on screen. Divide by the image's scale to export at its full resolution:
+
+```ts
+async function exportCrop() {
+  if (!cropper.value?.cropperMounted)
+    return
+  const { image, selection } = cropper.value
+  const [a, b] = image.$getTransform()
+  return selection.$toCanvas({ width: Math.round(selection.width / Math.hypot(a, b)) })
+}
+```
+
+`$toCanvas()` rejects when the image failed to load. With `initialFit: 'fill'`, the image is stretched and so is the export.
+
+### Fit the image
+Each new `src` starts unrotated and centered, with `contain` unless you pass another fit:
+
+```vue
+<ModernCropper :src="imgSrc" :pass-through="{ image: { attributes: { initialFit: 'cover' } } }" />
+```
+
+`initialFit` accepts `contain`, `cover`, `fill`, `none` (original size) and `scale-down` (`contain`, but never enlarged).
+
+### Change options
+Removing a `passThrough` option, or setting it to `undefined`, restores its default. The position and size of the selection, and `initial*` options, stay as they are.
 
 ## Releasing
 
