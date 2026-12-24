@@ -245,6 +245,69 @@ describe('a loaded image', () => {
   })
 })
 
+describe('ready and error', () => {
+  const mountWithEvents = async (src: string) => {
+    const events: string[] = []
+    const props = reactive({
+      src,
+      onReady: ({ selection }: any) => events.push(`ready ${props.src} ${selection.tagName}`),
+      onError: (error: Error) => events.push(`error ${props.src} ${error.message}`),
+    })
+    const { app, cropper } = mount(props)
+    await nextTick()
+    const fire = (type: string) => cropper.value!.image!.$image.dispatchEvent(new Event(type))
+    return { app, props, events, fire }
+  }
+
+  it('reports a failed image, then a good one', async () => {
+    const { props, events, fire } = await mountWithEvents('/broken.jpg')
+    fire('error')
+    await settle()
+    props.src = '/a.jpg'
+    await nextTick()
+    fire('load')
+    await settle()
+    expect(events).toEqual(['error /broken.jpg Failed to load the image source', 'ready /a.jpg CROPPER-SELECTION'])
+  })
+
+  it('leaves no unhandled rejection when the image fails', async () => {
+    const rejections: unknown[] = []
+    const onRejection = (reason: unknown) => rejections.push(reason)
+    process.on('unhandledRejection', onRejection)
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+    const { fire } = await mountWithEvents('/broken.jpg')
+    fire('error')
+    await settle()
+    process.off('unhandledRejection', onRejection)
+    expect(rejections).toEqual([])
+  })
+
+  it('is ready once, for the last of several images', async () => {
+    const { props, events, fire } = await mountWithEvents('/a.jpg')
+    fire('load')
+    props.src = '/b.jpg'
+    await nextTick()
+    fire('load')
+    await settle()
+    fire('load')
+    await settle()
+    expect(events).toEqual(['ready /b.jpg CROPPER-SELECTION'])
+  })
+
+  it('stays silent for an empty src and after unmount', async () => {
+    const { app, props, events, fire } = await mountWithEvents('')
+    fire('load')
+    await settle()
+    props.src = '/a.jpg'
+    await nextTick()
+    fire('load')
+    app.unmount()
+    apps = []
+    await settle()
+    expect(events).toEqual([])
+  })
+})
+
 describe('passThrough', () => {
   it.each(['initialFit', 'initialCenterSize'])('accepts %s on the image and keeps applying later options', async (name) => {
     mount({ src: '/a.jpg', passThrough: {

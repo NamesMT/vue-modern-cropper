@@ -58,8 +58,23 @@ const {
   passThrough?: PassThroughOptions
 }>()
 
+const emit = defineEmits<{
+  /**
+   * The image of a new `src` is loaded and fitted, and the initial selection is set
+   */
+  ready: [cropperKeys: MountedCropperKeys]
+  /**
+   * The image failed to load
+   */
+  error: [error: Error]
+}>()
+
 // Not a default in `defineProps`: those are evaluated once on import, so instances would share the id
 const fallbackId = `ModernCropper${useId()}`
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => { setTimeout(resolve, milliseconds) })
+}
 
 const pixelData = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
 
@@ -132,14 +147,29 @@ onCropperMounted(({ image }) => {
     image.$image.crossOrigin = value
   }, { immediate: true })
 
-  // cropperjs centers a loaded image with its configured fit, but on top of the previous image's transform.
-  // Capture listeners run before the one of cropperjs.
-  let isTransformStale = false
-  image.$image.addEventListener('load', () => {
-    if (isTransformStale)
-      _resetTransform(image)
-    isTransformStale = false
+  // One object per `src`, so that a late callback can tell it was replaced
+  let request = { loaded: false }
+
+  // Capture listeners run before the one of cropperjs, which centers the image with its configured fit but on top
+  // of the previous image's transform.
+  image.$image.addEventListener('load', async () => {
+    if (request.loaded)
+      return
+    request.loaded = true
+    _resetTransform(image)
+
+    // cropperjs sets the initial selection in a timeout it starts after this listener
+    const current = request
+    await sleep(0)
+    await sleep(0)
+    if (src && current === request)
+      emit('ready', cropperKeys as MountedCropperKeys)
   }, { capture: true })
+
+  image.$image.addEventListener('error', () => {
+    request.loaded = false
+    emit('error', new Error('Failed to load the image source'))
+  })
 
   // Watch src and replace
   watch(() => src, (newSrc) => {
@@ -149,7 +179,7 @@ onCropperMounted(({ image }) => {
       console.warn(`[ModernCropper]: 'src' is empty, will fallback to pixel data to avoid error fetch.`)
     const _newSrc = newSrc || pixelData
 
-    isTransformStale = true
+    request = { loaded: false }
     image.setAttribute('src', _newSrc)
 
     // Optional but nice to have, also change `src` of the original <img> element
