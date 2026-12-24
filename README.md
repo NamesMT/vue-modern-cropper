@@ -112,7 +112,7 @@ onMounted(async () => {
 ### Events
 | event | payload | when |
 | --- | --- | --- |
-| `ready` | `{ cropper, image, canvas, selection, selections }` | the image of a new `src` is loaded and fitted; the place to restore a saved crop or to reveal the cropper |
+| `ready` | `{ cropper, image, canvas, selection, selections }` | the image of a new `src` is loaded, and fitted if the cropper is visible; the place to restore a saved crop |
 | `error` | `Error` | the image failed to load; set another `src` to recover |
 
 An empty `src` emits neither.
@@ -133,7 +133,7 @@ async function exportCrop() {
 `$toCanvas()` rejects when the image failed to load. With `initialFit: 'fill'`, the image is stretched and so is the export.
 
 ### Fit the image
-Each new `src` starts unrotated and centered, with `contain` unless you pass another fit. An image that loads while the cropper is hidden is fitted when it appears. A cropper that is already hidden when it mounts starts with an empty selection; set one with `selection.$change()`.
+Each new `src` starts unrotated and centered, with `contain` unless you pass another fit. `initialFit` needs `cropperjs` 2.2 or later; before that, pass `initialCenterSize`, which has no `fill`. Avoid `cropperjs` 2.3.0: it does not fit images at all.
 
 ```vue
 <ModernCropper :src="imgSrc" :pass-through="{ image: { attributes: { initialFit: 'cover' } } }" />
@@ -142,6 +142,14 @@ Each new `src` starts unrotated and centered, with `contain` unless you pass ano
 `initialFit` accepts `contain`, `cover`, `fill`, `none` (original size) and `scale-down` (`contain`, but never enlarged).
 
 Rotations made before changing `src` are dropped once an image has loaded. Rotate afterwards: while the new image loads to have it fitted rotated, or in `@ready` to keep its size.
+
+An image cannot be measured while the cropper has `display: none`, or while a transition resizes or scales it. Hide the cropper with `visibility: hidden` or cover it instead. Otherwise, fit the image once the cropper is fully shown; this drops rotation and zoom:
+
+```ts
+image.$resetTransform().$center('contain') // or your `initialFit`
+```
+
+A cropper that mounts with `display: none` also starts with an empty selection. Set one with `selection.$change(x, y, width, height)`.
 
 ### Change options
 Removing a `passThrough` option, or setting it to `undefined`, restores its default. The position and size of the selection, and `initial*` options, stay as they are.
