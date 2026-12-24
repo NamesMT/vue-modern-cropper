@@ -143,7 +143,7 @@ Each new `src` starts unrotated and centered, with `contain` unless you pass ano
 
 Rotations made before changing `src` are dropped once an image has loaded. Rotate afterwards: while the new image loads to have it fitted rotated, or in `@ready` to keep its size.
 
-An image cannot be measured while the cropper has `display: none`, or while a transition resizes or scales it. Hide the cropper with `visibility: hidden` or cover it instead. Otherwise, fit the image once the cropper is fully shown; this drops rotation and zoom, and may not center the image if you limit it with `minFit`, `maxFit`, `minInset` or `maxInset`:
+An image cannot be measured while the cropper has `display: none`, or while a transition resizes or scales it. Hide the cropper with `visibility: hidden` or cover it instead. Otherwise, fit the image once the cropper is fully shown; this drops rotation and zoom, and may not fit or center the image if you limit it with `minFit`, `maxFit`, `minInset` or `maxInset`:
 
 ```ts
 image.$resetTransform().$center('contain') // or your `initialFit`
