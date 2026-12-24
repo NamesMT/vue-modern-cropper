@@ -133,7 +133,7 @@ async function exportCrop() {
 `$toCanvas()` rejects when the image failed to load. With `initialFit: 'fill'`, the image is stretched and so is the export.
 
 ### Fit the image
-Each new `src` starts unrotated and centered, with `contain` unless you pass another fit. An image that loads while the cropper is hidden is fitted when it appears.
+Each new `src` starts unrotated and centered, with `contain` unless you pass another fit. An image that loads while the cropper is hidden is fitted when it appears. A cropper that is already hidden when it mounts starts with an empty selection; set one with `selection.$change()`.
 
 ```vue
 <ModernCropper :src="imgSrc" :pass-through="{ image: { attributes: { initialFit: 'cover' } } }" />
