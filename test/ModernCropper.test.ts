@@ -378,6 +378,23 @@ describe('passThrough', () => {
   })
 })
 
+it('calls handlers of cropperjs events that have no DOM property, once per event', async () => {
+  const calls: string[] = []
+  const passThrough = (name: string) => ({ canvas: { attributes: { onaction: () => calls.push(name) } } })
+  const props = reactive<Record<string, any>>({ src: '/a.jpg', passThrough: passThrough('first') })
+  const { cropper } = mount(props)
+  await settle()
+  const act = () => cropper.value!.canvas!.dispatchEvent(new Event('action'))
+  act()
+  props.passThrough = passThrough('second')
+  await nextTick()
+  act()
+  props.passThrough = undefined
+  await nextTick()
+  act()
+  expect(calls).toEqual(['first', 'second'])
+})
+
 it('releases the arrow keys on unmount when keyboard is on', async () => {
   const { app } = mount({ src: '/a.jpg', passThrough: { selection: { attributes: { keyboard: true } } } })
   await settle()
