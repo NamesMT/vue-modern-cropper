@@ -31,7 +31,7 @@ export interface PassThroughOptions {
 }
 
 const {
-  id = `ModernCropper${useId()}`,
+  id,
   src = '',
   crossorigin = 'anonymous',
 
@@ -57,6 +57,9 @@ const {
 
   passThrough?: PassThroughOptions
 }>()
+
+// Not a default in `defineProps`: those are evaluated once on import, so instances would share the id
+const fallbackId = `ModernCropper${useId()}`
 
 const pixelData = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
 
@@ -270,7 +273,7 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
 
 <template>
   <div class="modern-cropper__wrapper">
-    <img ref="sourceImage" :src="pixelData" v-bind="{ id, crossorigin }">
+    <img ref="sourceImage" :src="pixelData" v-bind="{ id: id ?? fallbackId, crossorigin }">
   </div>
 </template>
 
