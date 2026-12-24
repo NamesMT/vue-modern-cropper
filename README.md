@@ -76,12 +76,12 @@ onMounted(async () => {
 
   // Use onCropperMounted to execute hooks as soon as the cropper APIs is available
   cropper.value!.onCropperMounted(({ cropper, image, canvas, selection, selections }) => {
-    selection.addEventListener('change', event => console.log('selected:', event.detail))
+    selection.addEventListener('change', event => console.log('selected:', (event as CustomEvent).detail))
   })
 
   // Or access them directly through the ref, you need to make sure they are available though
-  if (cropper.value.cropperMounted)
-    cropper.value.cropper
+  if (cropper.value?.cropperMounted)
+    console.log(cropper.value.cropper)
 })
 
 ... // Somewhere in the <template>:
@@ -112,7 +112,7 @@ onMounted(async () => {
 ### Events
 | event | payload | when |
 | --- | --- | --- |
-| `ready` | `{ cropper, image, canvas, selection, selections }` | the image of a new `src` is loaded and fitted; the place to restore a saved crop |
+| `ready` | `{ cropper, image, canvas, selection, selections }` | the image of a new `src` is loaded and fitted; the place to restore a saved crop or to reveal the cropper |
 | `error` | `Error` | the image failed to load; set another `src` to recover |
 
 An empty `src` emits neither.
@@ -125,21 +125,23 @@ async function exportCrop() {
   if (!cropper.value?.cropperMounted)
     return
   const { image, selection } = cropper.value
-  const [a, b] = image.$getTransform()
-  return selection.$toCanvas({ width: Math.round(selection.width / Math.hypot(a, b)) })
+  const scale = Math.hypot(...image.$getTransform().slice(0, 2))
+  return selection.$toCanvas({ width: Math.round(selection.width / scale) })
 }
 ```
 
 `$toCanvas()` rejects when the image failed to load. With `initialFit: 'fill'`, the image is stretched and so is the export.
 
 ### Fit the image
-Each new `src` starts unrotated and centered, with `contain` unless you pass another fit:
+Each new `src` starts unrotated and centered, with `contain` unless you pass another fit. An image that loads while the cropper is hidden is fitted when it appears.
 
 ```vue
 <ModernCropper :src="imgSrc" :pass-through="{ image: { attributes: { initialFit: 'cover' } } }" />
 ```
 
 `initialFit` accepts `contain`, `cover`, `fill`, `none` (original size) and `scale-down` (`contain`, but never enlarged).
+
+Rotations made before changing `src` are dropped once an image has loaded. Rotate afterwards: while the new image loads to have it fitted rotated, or in `@ready` to keep its size.
 
 ### Change options
 Removing a `passThrough` option, or setting it to `undefined`, restores its default. The position and size of the selection, and `initial*` options, stay as they are.

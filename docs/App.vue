@@ -53,12 +53,12 @@ onMounted(async () => {
 
   // Use onCropperMounted to execute hooks as soon as the cropper APIs is available
   cropper.value!.onCropperMounted(({ cropper, image, canvas, selection, selections }) => {
-    selection.addEventListener('change', event => console.log('selected:', event.detail))
+    selection.addEventListener('change', event => console.log('selected:', (event as CustomEvent).detail))
   })
 
   // Or access them directly through the ref, you need to make sure they are available though
-  if (cropper.value.cropperMounted)
-    cropper.value.cropper
+  if (cropper.value?.cropperMounted)
+    console.log(cropper.value.cropper)
 })
 ...
 <ModernCropper
@@ -84,9 +84,13 @@ onMounted(async () => {
 ...
 
 // Export the selection at the full resolution of the image
-const { image, selection } = cropper.value
-const [a, b] = image.$getTransform()
-const canvas = await selection.$toCanvas({ width: Math.round(selection.width / Math.hypot(a, b)) })
+async function exportCrop() {
+  if (!cropper.value?.cropperMounted)
+    return
+  const { image, selection } = cropper.value
+  const scale = Math.hypot(...image.$getTransform().slice(0, 2))
+  return selection.$toCanvas({ width: Math.round(selection.width / scale) })
+}
 `
 </script>
 
