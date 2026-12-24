@@ -378,6 +378,50 @@ describe('passThrough', () => {
   })
 })
 
+describe('removing a passThrough option', () => {
+  const mountSelection = async (attributes: Record<string, any>) => {
+    const props = reactive<Record<string, any>>({ src: '/a.jpg', passThrough: { selection: { attributes } } })
+    const { cropper } = mount(props)
+    await settle()
+    const selection = cropper.value!.selection!
+    const pass = async (passThrough?: Record<string, any>) => {
+      props.passThrough = passThrough
+      await settle()
+    }
+    return { selection, pass }
+  }
+
+  it.each([
+    ['omitted', { selection: { attributes: {} } }],
+    ['undefined', { selection: { attributes: { aspectRatio: undefined } } }],
+    ['gone with passThrough', undefined],
+  ])('restores the defaults of cropperjs and keeps the crop (%s)', async (_name, passThrough) => {
+    const { selection, pass } = await mountSelection({ aspectRatio: 1, movable: false, borderRadius: '50%', class: 'mine' })
+    selection.$change(10, 20, 60, 60)
+    await pass(passThrough)
+    // Either NaN or 0 means a free ratio
+    expect(selection.aspectRatio || 0).toBe(0)
+    expect(selection.movable).toBe(true)
+    expect(selection.borderRadius).toBe('')
+    expect(selection.hasAttribute('class')).toBe(false)
+    expect([selection.x, selection.y, selection.width, selection.height]).toEqual([10, 20, 60, 60])
+
+    selection.$change(10, 20, 100, 50)
+    expect([selection.width, selection.height]).toEqual([100, 50])
+  })
+
+  it('leaves positions, initial values and values changed since alone', async () => {
+    const { selection, pass } = await mountSelection({ width: 70, initialCoverage: 0.8, aspectRatio: 1 })
+    const reset = vi.spyOn(selection, '$reset')
+    selection.aspectRatio = 2
+    await settle()
+    const { width } = selection
+    await pass({})
+    expect([selection.width, selection.initialCoverage, selection.aspectRatio]).toEqual([width, 0.8, 2])
+    expect(reset).not.toHaveBeenCalled()
+  })
+})
+
 it('calls handlers of cropperjs events that have no DOM property, once per event', async () => {
   const calls: string[] = []
   const passThrough = (name: string) => ({ canvas: { attributes: { onaction: () => calls.push(name) } } })
