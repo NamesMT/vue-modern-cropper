@@ -1,3 +1,41 @@
+## v1.10.0
+
+[compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.9.1...v1.10.0)
+
+### 🚀 Enhancements
+
+- Honour the configured image fit and start every new image untransformed ([26510f8](https://github.com/NamesMT/vue-modern-cropper/commit/26510f8))
+- Emit ready and error events instead of leaving a failed load uncaught ([24e4ec6](https://github.com/NamesMT/vue-modern-cropper/commit/24e4ec6))
+
+### 🩹 Fixes
+
+- **deps:** Update pnpm to 12.30.1 ([299fb7e](https://github.com/NamesMT/vue-modern-cropper/commit/299fb7e))
+- Wait a day before installing new dependency versions ([5985436](https://github.com/NamesMT/vue-modern-cropper/commit/5985436))
+- Give every cropper its own default id ([8c2f55f](https://github.com/NamesMT/vue-modern-cropper/commit/8c2f55f))
+- Call onaction and other handlers cropperjs has no property for ([51128d1](https://github.com/NamesMT/vue-modern-cropper/commit/51128d1))
+- Restore the default when a passThrough option is removed ([7d2fd47](https://github.com/NamesMT/vue-modern-cropper/commit/7d2fd47))
+- Fit images loaded while hidden and keep rotations made for the new image ([02b5719](https://github.com/NamesMT/vue-modern-cropper/commit/02b5719))
+- Keep shared options and the user's rotation when a passThrough option is removed ([c488600](https://github.com/NamesMT/vue-modern-cropper/commit/c488600))
+- Leave the transform to cropperjs unless a fit is configured or the image was turned ([ebad19a](https://github.com/NamesMT/vue-modern-cropper/commit/ebad19a))
+- Keep a new image upright when the caller already undid the previous turn ([90c417d](https://github.com/NamesMT/vue-modern-cropper/commit/90c417d))
+
+### 📖 Documentation
+
+- Cover events, fits and full-resolution export, and fix global registration ([8c593db](https://github.com/NamesMT/vue-modern-cropper/commit/8c593db))
+- Make the examples pass a strict type-check ([831767c](https://github.com/NamesMT/vue-modern-cropper/commit/831767c))
+- Note the empty selection of a cropper mounted hidden ([27011b4](https://github.com/NamesMT/vue-modern-cropper/commit/27011b4))
+- State what a hidden cropper and older cropperjs versions cannot fit ([a5d8fbf](https://github.com/NamesMT/vue-modern-cropper/commit/a5d8fbf))
+- Say that limits can also stop a manual fit ([b464bdb](https://github.com/NamesMT/vue-modern-cropper/commit/b464bdb))
+
+### 🤖 CI
+
+- Run release tools from the lockfile and pin actions ([8729efc](https://github.com/NamesMT/vue-modern-cropper/commit/8729efc))
+- Pin the actions of the other workflows ([fdf0d6f](https://github.com/NamesMT/vue-modern-cropper/commit/fdf0d6f))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.9.1
 
 [compare changes](https://github.com/NamesMT/vue-modern-cropper/compare/v1.9.0...v1.9.1)

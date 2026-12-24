@@ -1,7 +1,7 @@
 {
   "name": "vue-modern-cropper",
   "type": "module",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "packageManager": "pnpm@12.30.1",
   "description": "Power-packed wrapper over cropperjs",
   "author": "NamesMT <dangquoctrung123@gmail.com>",
