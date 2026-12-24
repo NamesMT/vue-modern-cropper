@@ -188,7 +188,8 @@ describe('a loaded image', () => {
   beforeEach(() => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const { width, height } = canvasSize
-      if (this.tagName !== 'CROPPER-IMAGE')
+      // Nothing in a hidden canvas has a size
+      if (this.tagName !== 'CROPPER-IMAGE' || !width)
         return new DOMRect(0, 0, width, height)
       const [a, b, c, d, e, f] = (this as any).$getTransform()
       const imageWidth = Math.abs(1200 * a) + Math.abs(800 * c)
@@ -203,7 +204,7 @@ describe('a loaded image', () => {
   }
   const box = (cropper: { value?: CropperInstance }) => {
     const { x, y, width, height } = cropper.value!.image!.getBoundingClientRect()
-    return [x, y, width, height].map(value => Math.round(value))
+    return [x, y, width, height].map(value => Math.round(value) + 0)
   }
 
   it.each([
@@ -227,6 +228,128 @@ describe('a loaded image', () => {
     await settle()
     await load(cropper)
     expect(box(cropper)).toEqual(expected)
+  })
+
+  const rotate = ({ image }: any) => image.$rotate('90deg')
+
+  it('keeps a rotation made before the first image has loaded, but not for the next one', async () => {
+    const props = reactive({ src: '/a.jpg' })
+    const { cropper } = mount(props, undefined, cropper => cropper!.onCropperMounted(rotate))
+    await settle()
+    await load(cropper)
+    expect(box(cropper)).toEqual([133, 0, 133, 200])
+    props.src = '/b.jpg'
+    await settle()
+    await load(cropper)
+    expect(box(cropper)).toEqual([50, 0, 300, 200])
+  })
+
+  it.each([
+    [{}, [133, 0, 133, 200]],
+    [{ initialFit: 'cover' }, [0, -200, 400, 600]],
+  ])('fits again after a rotation in a ready callback with %o, of a cached image too', async (attributes, expected) => {
+    const props = reactive({ src: '/a.jpg', passThrough: { image: { attributes } } })
+    const { cropper } = mount(props)
+    await settle()
+    await load(cropper)
+    for (const isCached of [true, false]) {
+      props.src += '?'
+      await nextTick()
+      const image = cropper.value!.image!
+      const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(isCached)
+      image.$ready(() => rotate({ image }))
+      await nextTick()
+      complete.mockReturnValue(true)
+      await load(cropper)
+      expect(box(cropper)).toEqual(expected)
+    }
+  })
+
+  describe('in a hidden canvas', () => {
+    let observers: { callback: () => void, disconnected: boolean }[]
+    const show = () => {
+      Object.assign(canvasSize, { width: 400, height: 200 })
+      observers.filter(({ disconnected }) => !disconnected).forEach(({ callback }) => callback())
+    }
+    const hide = () => Object.assign(canvasSize, { width: 0, height: 0 })
+
+    beforeEach(() => {
+      observers = []
+      vi.stubGlobal('ResizeObserver', class {
+        disconnected = false
+        constructor(public callback: () => void) { observers.push(this) }
+        observe() {}
+        disconnect() { this.disconnected = true }
+      })
+    })
+
+    afterEach(() => {
+      show()
+      vi.unstubAllGlobals()
+    })
+
+    const mountThenHide = async (attributes = {}) => {
+      const props = reactive<Record<string, any>>({ src: '/a.jpg', passThrough: { image: { attributes } } })
+      const mounted = mount(props)
+      await settle()
+      await load(mounted.cropper)
+      mounted.cropper.value!.image!.$rotate('90deg')
+      hide()
+      props.src = '/b.jpg'
+      await settle()
+      return { ...mounted, props }
+    }
+
+    it.each([
+      [{}, [50, 0, 300, 200]],
+      [{ initialFit: 'cover' }, [0, -33, 400, 267]],
+      [{ initialFit: 'fill' }, [0, 0, 400, 200]],
+      [{ initialFit: 'none' }, [-400, -300, 1200, 800]],
+    ])('is fitted once visible with %o', async (attributes, expected) => {
+      const { cropper } = await mountThenHide(attributes)
+      await load(cropper)
+      show()
+      expect(box(cropper)).toEqual(expected)
+      cropper.value!.image!.$rotate('90deg')
+      const rotated = box(cropper)
+      show()
+      expect(box(cropper)).toEqual(rotated)
+    })
+
+    it('starts from the last fit, to crop a series of same-size images without showing them', async () => {
+      const { cropper } = await mountThenHide()
+      await load(cropper)
+      const [a, b, c, d] = cropper.value!.image!.$getTransform()
+      expect([a, b, c, d]).toEqual([0.25, 0, 0, 0.25])
+    })
+
+    it('fits before a rotation made in `ready`, and keeps a transform restored there', async () => {
+      const { cropper, props } = await mountThenHide()
+      props.onReady = rotate
+      await load(cropper)
+      show()
+      expect(box(cropper)).toEqual([100, -50, 200, 300])
+
+      hide()
+      props.src = '/c.jpg'
+      props.onReady = ({ image }: any) => image.$setTransform(0.5, 0, 0, 0.5, 7, 8)
+      await settle()
+      await load(cropper)
+      show()
+      expect(cropper.value!.image!.$getTransform()).toEqual([0.5, 0, 0, 0.5, 7, 8])
+    })
+
+    it('stops waiting when the image is replaced or the component unmounts', async () => {
+      const { app, cropper, props } = await mountThenHide()
+      await load(cropper)
+      props.src = '/c.jpg'
+      await settle()
+      expect(observers.map(({ disconnected }) => disconnected)).toEqual([true])
+      await load(cropper)
+      app.unmount()
+      apps = []
+      expect(observers.map(({ disconnected }) => disconnected)).toEqual([true, true])
+    })
   })
 
   it('keeps the user\'s rotation when the same image loads again', async () => {
