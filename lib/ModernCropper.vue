@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CropperOptions } from 'cropperjs'
-import Cropper, { multiplyMatrices } from 'cropperjs'
+import Cropper from 'cropperjs'
 import { getCurrentScope, nextTick, onMounted, onUnmounted, onWatcherCleanup, reactive, ref, toRefs, useId, useTemplateRef, watch } from 'vue'
 
 /**
@@ -163,15 +163,14 @@ onCropperMounted(({ image, canvas }) => {
   }, { immediate: true })
 
   // One object per `src`, so that a late callback can tell it was replaced
-  let request: { loaded: boolean, observer?: ResizeObserver } = { loaded: false }
+  let request = { loaded: false }
   let hasShownImage = false
   // The transform that belongs to the previous image. What the caller adds to it is meant for the new one.
   let previousTransform = identityMatrix
-  // The last fit without any turn: a hidden canvas cannot be measured, so its new image starts from this
-  let lastFit = identityMatrix
 
-  // Capture listeners run before the one of cropperjs, which centers the image with its configured fit but on top
-  // of the current transform.
+  // cropperjs keeps the transform for a new image and fits it relative to that. This is left alone where possible:
+  // it keeps images of the same size in place while the cropper is hidden or animated and cannot be measured.
+  // Capture listeners run before the one of cropperjs.
   image.$image.addEventListener('load', async () => {
     if (request.loaded)
       return
@@ -179,31 +178,27 @@ onCropperMounted(({ image, canvas }) => {
     current.loaded = true
     hasShownImage ||= !!src
 
-    let turn = _getTurn(_getChange(previousTransform, image.$getTransform()))
-    const isFitted = _hasSize(canvas)
-    _replaceTransform(image, isFitted ? turn : multiplyMatrices(lastFit, turn))
+    const wasVisible = _hasSize(canvas)
+    if (_hasCustomFit(image) && wasVisible)
+      _replaceTurn(image, _getChange(previousTransform, image.$getTransform()), 1)
+    else if (_isTurned(previousTransform, image))
+      _replaceTurn(image, _getChange(previousTransform, image.$getTransform()))
 
+    // cropperjs runs `$ready()` callbacks and sets the initial selection in timeouts it starts after this listener
+    await sleep(0)
     await sleep(0)
     if (current !== request)
       return
-    // `$ready()` callbacks run between these timeouts, so only now is this the plain fit
-    const plainFit = image.$getTransform()
-    if (isFitted && String(turn) === String(identityMatrix))
-      lastFit = plainFit
 
-    await sleep(0)
-    if (current !== request)
-      return
-    if (isFitted) {
-      _centerAgain(image)
+    // A `$ready()` callback may have shown or turned the image
+    if (_hasCustomFit(image) && !wasVisible && _hasSize(canvas)) {
+      _replaceTurn(image, image.$getTransform(), 1)
+      image.$center(_getInitialFit(image))
     }
-    else {
-      turn = _getTurn(_getChange(lastFit, image.$getTransform()))
-      if (_hasSize(canvas))
-        _fitImage(image, turn)
-      else
-        current.observer = _fitOnceVisible(image, canvas, turn)
-    }
+    // `fill` stretches a turned image along the wrong axes, so it must not run twice. `contain` leaves an image
+    // that already fills the canvas as it is.
+    const fit = _getInitialFit(image)
+    image.$center(fit === 'fill' ? 'contain' : fit)
 
     if (src)
       emit('ready', cropperKeys as MountedCropperKeys)
@@ -226,8 +221,7 @@ onCropperMounted(({ image, canvas }) => {
 
     if (hasShownImage)
       previousTransform = image.$getTransform()
-    const current = request = { loaded: false }
-    onWatcherCleanup(() => (current as typeof request).observer?.disconnect())
+    request = { loaded: false }
     image.setAttribute('src', _newSrc)
 
     // Optional but nice to have, also change `src` of the original <img> element
@@ -262,79 +256,35 @@ function _hasSize(element: HTMLElement) {
 }
 
 function _getInitialFit(image: MountedCropperKeys['image']) {
-  return image.initialCenterSize || image.initialFit
+  return image.initialCenterSize || image.initialFit || 'contain'
 }
 
-// Fits an image that was turned after its first fit. `fill` stretches a turned image along the wrong axes, so it
-// must not run twice; `contain` leaves an image that already fills the canvas as it is.
-function _centerAgain(image: MountedCropperKeys['image']) {
-  const fit = _getInitialFit(image)
-  image.$center(fit === 'fill' ? 'contain' : fit)
+function _hasCustomFit(image: MountedCropperKeys['image']) {
+  return _getInitialFit(image) !== 'contain' || !!image.maxFit || !!image.minFit
 }
 
-// The matrix that turns `from` into `to` when multiplied onto it
-function _getChange([a, b, c, d, e, f]: number[], [a2, b2, c2, d2, e2, f2]: number[]) {
-  const determinant = a * d - b * c
-  return [
-    d * a2 - c * b2,
-    a * b2 - b * a2,
-    d * c2 - c * d2,
-    a * d2 - b * c2,
-    d * (e2 - e) - c * (f2 - f),
-    a * (f2 - f) - b * (e2 - e),
-  ].map(value => value / determinant)
+// Rotated, flipped, skewed or stretched by the user
+function _isTurned([a, b, c, d]: number[], image: MountedCropperKeys['image']) {
+  return b !== 0 || c !== 0 || a < 0 || d < 0 || (a !== d && _getInitialFit(image) !== 'fill')
+}
+
+// The matrix that turns `from` into `to` when multiplied onto it, without the translation
+function _getChange([a, b, c, d]: number[], [a2, b2, c2, d2]: number[]) {
+  return [d * a2 - c * b2, a * b2 - b * a2, d * c2 - c * d2, a * d2 - b * c2].map(value => value / (a * d - b * c))
 }
 
 function _getScale([a, b, c, d]: number[]) {
   return Math.sqrt(Math.abs(a * d - b * c))
 }
 
-// Rotation, flip and skew only: fitting sets the size and position
-function _getTurn(change: number[]) {
-  const scale = _getScale(change)
-  return scale > 0 && Number.isFinite(scale)
-    ? [...change.slice(0, 4).map(value => value / scale), 0, 0]
-    : identityMatrix
-}
-
-function _replaceTransform(image: MountedCropperKeys['image'], matrix: number[]) {
-  // The limits (`maxFit` etc) must only judge the fitted image
-  Reflect.set(image, '$isReady', false)
+// Turns the image as `turn` does, whatever its scale, and keeps the center of the image in place
+function _replaceTurn(image: MountedCropperKeys['image'], turn: number[], scale = _getScale(image.$getTransform())) {
+  const [e, f] = image.$getTransform().slice(4)
   // cropperjs ignores transforms when every kind of them is turned off
   const { translatable } = image
   image.translatable = true
-  image.$setTransform(matrix)
+  image.$setTransform([...turn.slice(0, 4).map(value => value / _getScale(turn) * scale), e, f])
   image.translatable = translatable
-}
-
-function _fitImage(image: MountedCropperKeys['image'], turn: number[]) {
-  _replaceTransform(image, turn)
-  image.$center(_getInitialFit(image))
-  _centerAgain(image)
-  Reflect.set(image, '$isReady', true)
-}
-
-function _fitOnceVisible(image: MountedCropperKeys['image'], canvas: MountedCropperKeys['canvas'], turn: number[]) {
-  // jsdom has neither layout nor ResizeObserver
-  if (!('ResizeObserver' in window))
-    return
-
-  const hiddenTransform = image.$getTransform()
-  const observer = new ResizeObserver(() => {
-    if (!_hasSize(canvas))
-      return
-    observer.disconnect()
-
-    const change = _getChange(hiddenTransform, image.$getTransform())
-    // The caller restored a transform of its own in the meantime
-    if (Math.abs(_getScale(change) - 1) > 1e-6)
-      return
-    _fitImage(image, turn)
-    if (String(change) !== String(identityMatrix))
-      image.$setTransform(multiplyMatrices(image.$getTransform(), change))
-  })
-  observer.observe(canvas)
-  return observer
 }
 
 function _toPropertyName(attribute: string) {
