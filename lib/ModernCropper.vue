@@ -202,41 +202,10 @@ onCropperMounted(({ image }) => {
 
 // process passThrough options
 onCropperMounted(({ image, canvas, selection, selections }) => {
-  watch(
-    () => passThrough?.image,
-    (newImagePassThrough) => {
-      if (newImagePassThrough?.attributes)
-        _setElementAttributes(image, newImagePassThrough.attributes)
-    },
-    { deep: true, immediate: true },
-  )
-
-  watch(
-    () => passThrough?.canvas,
-    (newCanvasPassThrough) => {
-      if (newCanvasPassThrough?.attributes)
-        _setElementAttributes(canvas, newCanvasPassThrough.attributes)
-    },
-    { deep: true, immediate: true },
-  )
-
-  watch(
-    () => passThrough?.selection,
-    (newSelectionPassThrough) => {
-      if (newSelectionPassThrough?.attributes)
-        _setElementAttributes(selection, newSelectionPassThrough.attributes)
-    },
-    { deep: true, immediate: true },
-  )
-
-  watch(
-    () => passThrough?.selections,
-    (newSelectionsPassThrough) => {
-      if (newSelectionsPassThrough?.attributes)
-        selections.forEach(selection => _setElementAttributes(selection, newSelectionsPassThrough.attributes!))
-    },
-    { deep: true, immediate: true },
-  )
+  _watchPassThrough(image, () => passThrough?.image)
+  _watchPassThrough(canvas, () => passThrough?.canvas)
+  _watchPassThrough(selection, () => passThrough?.selection)
+  selections.forEach(selection => _watchPassThrough(selection, () => passThrough?.selections))
 })
 
 type DiscriminatedExpose = { onCropperMounted: typeof onCropperMounted }
@@ -260,10 +229,61 @@ function _resetTransform(image: MountedCropperKeys['image']) {
   image.translatable = translatable
 }
 
-function _isAttributeApplied(element: HTMLElement, attribute: string, value: unknown) {
+function _toPropertyName(attribute: string) {
   // cropperjs exposes `initial-coverage` as `initialCoverage`
-  const property = attribute.replaceAll(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
-  const currentValue = Reflect.get(element, property) ?? element.getAttribute(attribute)
+  return attribute.replaceAll(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
+}
+
+// The state of the crop, not options: removing these must not move or replace what the user sees
+const statefulAttributes = /^(?:x|y|width|height|active|src|style)$|initial|^on/
+
+// Values from before any passThrough option replaced them
+const originalValues = new WeakMap<HTMLElement, Map<string, { attribute: string | null, property: unknown }>>()
+
+function _rememberOriginal(element: HTMLElement, attribute: string) {
+  const originals = originalValues.get(element) ?? new Map()
+  originalValues.set(element, originals)
+  if (!originals.has(attribute))
+    originals.set(attribute, { attribute: element.getAttribute(attribute), property: Reflect.get(element, _toPropertyName(attribute)) })
+}
+
+function _restoreOriginal(element: HTMLElement, attribute: string) {
+  const original = originalValues.get(element)!.get(attribute)!
+  originalValues.get(element)!.delete(attribute)
+
+  if (original.attribute !== null)
+    return element.setAttribute(attribute, original.attribute)
+
+  element.removeAttribute(attribute)
+  // cropperjs turns a removed string option like `border-radius` into null, which breaks `$toCanvas()`
+  const property = _toPropertyName(attribute)
+  if (Object.hasOwn(element, property))
+    Reflect.set(element, property, original.property)
+}
+
+function _watchPassThrough(element: HTMLElement, getOptions: () => { attributes?: Record<string, any> } | undefined) {
+  let applied: Record<string, unknown> = {}
+
+  watch(getOptions, (options) => {
+    const attributes: Record<string, unknown> = {}
+    Object.entries(options?.attributes ?? {}).forEach(([attribute, value]) => {
+      // Convert camelCase to kebab-case
+      if (value !== undefined)
+        attributes[attribute.replaceAll(/([a-z])([A-Z])/g, (_match, p1: string, p2: string) => `${p1}-${p2.toLowerCase()}`)] = value
+    })
+
+    Object.entries(applied).forEach(([attribute, value]) => {
+      // Leave a value alone when something else changed it since
+      if (!(attribute in attributes) && !statefulAttributes.test(attribute) && _isAttributeApplied(element, attribute, value))
+        _restoreOriginal(element, attribute)
+    })
+    _setElementAttributes(element, attributes)
+    applied = attributes
+  }, { deep: true, immediate: true })
+}
+
+function _isAttributeApplied(element: HTMLElement, attribute: string, value: unknown) {
+  const currentValue = Reflect.get(element, _toPropertyName(attribute)) ?? element.getAttribute(attribute)
 
   if (currentValue === value)
     return true
@@ -277,11 +297,9 @@ function _setElementAttributes(element: HTMLElement, attributes: Record<any, any
   let doReset = false
 
   Object.entries(attributes).forEach(([attribute, value]) => {
-    // Convert camelCase to kebab-case
-    const _attribute = attribute.replaceAll(/([a-z])([A-Z])/g, (_match, p1: string, p2: string) => `${p1}-${p2.toLowerCase()}`) as keyof HTMLElement
-
-    if (value === undefined)
-      return
+    const _attribute = attribute as keyof HTMLElement
+    if (!statefulAttributes.test(attribute))
+      _rememberOriginal(element, attribute)
 
     const isInitial = _attribute.includes('initial') && resetOnInitialAttributes
     // A new image starts over from the initial values, a mere re-render keeps the user's crop
