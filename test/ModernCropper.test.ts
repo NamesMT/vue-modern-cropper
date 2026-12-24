@@ -265,90 +265,61 @@ describe('a loaded image', () => {
     }
   })
 
-  describe('in a hidden canvas', () => {
-    let observers: { callback: () => void, disconnected: boolean }[]
-    const show = () => {
-      Object.assign(canvasSize, { width: 400, height: 200 })
-      observers.filter(({ disconnected }) => !disconnected).forEach(({ callback }) => callback())
-    }
+  describe('in a canvas that cannot be measured', () => {
+    const show = () => Object.assign(canvasSize, { width: 400, height: 200 })
     const hide = () => Object.assign(canvasSize, { width: 0, height: 0 })
+    afterEach(show)
 
-    beforeEach(() => {
-      observers = []
-      vi.stubGlobal('ResizeObserver', class {
-        disconnected = false
-        constructor(public callback: () => void) { observers.push(this) }
-        observe() {}
-        disconnect() { this.disconnected = true }
-      })
-    })
-
-    afterEach(() => {
-      show()
-      vi.unstubAllGlobals()
-    })
-
-    const mountThenHide = async (attributes = {}) => {
+    const mountThenHide = async (edit: (image: any) => void, attributes = {}) => {
       const props = reactive<Record<string, any>>({ src: '/a.jpg', passThrough: { image: { attributes } } })
       const mounted = mount(props)
       await settle()
       await load(mounted.cropper)
-      mounted.cropper.value!.image!.$rotate('90deg')
+      edit(mounted.cropper.value!.image!)
       hide()
       props.src = '/b.jpg'
       await settle()
-      return { ...mounted, props }
+      return mounted
     }
+
+    // A transition may show the image halfway, with sizes that cannot be corrected for
+    it.each(['hidden', 'visible'])('never moves an image of the same size (%s)', async (visibility) => {
+      const { cropper } = await mountThenHide(() => {})
+      if (visibility === 'visible')
+        show()
+      const image = cropper.value!.image!
+      const before = image.$getTransform()
+      const matrices: number[][] = []
+      image.addEventListener('transform', event => matrices.push((event as CustomEvent).detail.matrix))
+      await load(cropper)
+      expect(matrices.length).toBeGreaterThan(0)
+      matrices.forEach(matrix => expect(matrix).toEqual(before))
+    })
+
+    it.each([
+      ['a rotation', (image: any) => image.$rotate('90deg')],
+      ['a flip', (image: any) => image.$scale(-1, 1)],
+      ['a flip and rotation', (image: any) => image.$scale(1, -1).$rotate('30deg')],
+    ])('drops only %s', async (_name, edit) => {
+      const { cropper } = await mountThenHide(edit)
+      await load(cropper)
+      show()
+      expect(box(cropper)).toEqual([50, 0, 300, 200])
+      const [a, b, c, d] = cropper.value!.image!.$getTransform().map(value => Math.round(value * 1000) / 1000 + 0)
+      expect([a, b, c, d]).toEqual([0.25, 0, 0, 0.25])
+    })
 
     it.each([
       [{}, [50, 0, 300, 200]],
       [{ initialFit: 'cover' }, [0, -33, 400, 267]],
       [{ initialFit: 'fill' }, [0, 0, 400, 200]],
       [{ initialFit: 'none' }, [-400, -300, 1200, 800]],
-    ])('is fitted once visible with %o', async (attributes, expected) => {
-      const { cropper } = await mountThenHide(attributes)
-      await load(cropper)
+    ])('is fitted with %o when a ready callback shows it', async (attributes, expected) => {
+      const { cropper } = await mountThenHide(image => image.$rotate('90deg').$zoom(0.5), attributes)
+      const loaded = load(cropper)
       show()
+      await loaded
       expect(box(cropper)).toEqual(expected)
-      cropper.value!.image!.$rotate('90deg')
-      const rotated = box(cropper)
-      show()
-      expect(box(cropper)).toEqual(rotated)
-    })
-
-    it('starts from the last fit, to crop a series of same-size images without showing them', async () => {
-      const { cropper } = await mountThenHide()
-      await load(cropper)
-      const [a, b, c, d] = cropper.value!.image!.$getTransform()
-      expect([a, b, c, d]).toEqual([0.25, 0, 0, 0.25])
-    })
-
-    it('fits before a rotation made in `ready`, and keeps a transform restored there', async () => {
-      const { cropper, props } = await mountThenHide()
-      props.onReady = rotate
-      await load(cropper)
-      show()
-      expect(box(cropper)).toEqual([100, -50, 200, 300])
-
-      hide()
-      props.src = '/c.jpg'
-      props.onReady = ({ image }: any) => image.$setTransform(0.5, 0, 0, 0.5, 7, 8)
-      await settle()
-      await load(cropper)
-      show()
-      expect(cropper.value!.image!.$getTransform()).toEqual([0.5, 0, 0, 0.5, 7, 8])
-    })
-
-    it('stops waiting when the image is replaced or the component unmounts', async () => {
-      const { app, cropper, props } = await mountThenHide()
-      await load(cropper)
-      props.src = '/c.jpg'
-      await settle()
-      expect(observers.map(({ disconnected }) => disconnected)).toEqual([true])
-      await load(cropper)
-      app.unmount()
-      apps = []
-      expect(observers.map(({ disconnected }) => disconnected)).toEqual([true, true])
     })
   })
 
