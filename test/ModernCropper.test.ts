@@ -48,6 +48,21 @@ describe('creating the cropper', () => {
     expect(cropper.value!.cropperMounted).toBe(true)
   })
 
+  it('gives every instance its own id unless one is passed', async () => {
+    mount({}, () => [h(ModernCropper), h(ModernCropper), h(ModernCropper, { id: 'mine' })])
+    const [first, second, third] = [...document.querySelectorAll('.modern-cropper__wrapper > img')].map(({ id }) => id)
+    expect(first).toMatch(/^ModernCropper./)
+    expect(second).toMatch(/^ModernCropper./)
+    expect(first).not.toBe(second)
+    expect(third).toBe('mine')
+  })
+
+  it('imports without a warning', async () => {
+    vi.resetModules()
+    await import('../lib/ModernCropper.vue')
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
   it('does nothing when unmounted before the first tick', async () => {
     mount({ src: '/a.jpg' }).app.unmount()
     apps = []
