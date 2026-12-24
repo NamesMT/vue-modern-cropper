@@ -216,6 +216,7 @@ describe('a loaded image', () => {
     [{ initialFit: 'none' }, [-400, -300, 1200, 800]],
     [{ initialFit: 'none', rotatable: false, scalable: false, skewable: false, translatable: false }, [-400, -300, 1200, 800]],
     [{ initialFit: 'scale-down' }, [50, 0, 300, 200]],
+    [{ minFit: 'cover' }, [0, -33, 400, 267]],
   ])('is fitted with %o, also after a rotated one', async (attributes, expected) => {
     const props = reactive({ src: '/a.jpg', passThrough: { image: { attributes } } })
     const { cropper } = mount(props)
@@ -299,6 +300,7 @@ describe('a loaded image', () => {
     it.each([
       ['a rotation', (image: any) => image.$rotate('90deg')],
       ['a flip', (image: any) => image.$scale(-1, 1)],
+      ['a half turn', (image: any) => image.$rotate('180deg')],
       ['a flip and rotation', (image: any) => image.$scale(1, -1).$rotate('30deg')],
     ])('drops only %s', async (_name, edit) => {
       const { cropper } = await mountThenHide(edit)
@@ -321,6 +323,32 @@ describe('a loaded image', () => {
       await loaded
       expect(box(cropper)).toEqual(expected)
     })
+  })
+
+  const quarterTurn = [(image: any) => image.$rotate('90deg'), (image: any) => image.$rotate('-90deg')]
+  it.each([
+    ['a reset', {}, [quarterTurn[0], (image: any) => image.$resetTransform()], [50, 0, 300, 200]],
+    ['a reset', { initialFit: 'cover' }, [quarterTurn[0], (image: any) => image.$resetTransform()], [0, -33, 400, 267]],
+    ['a reset', { initialFit: 'fill' }, [quarterTurn[0], (image: any) => image.$resetTransform()], [0, 0, 400, 200]],
+    ['turning back', {}, quarterTurn, [50, 0, 300, 200]],
+    ['turning back', { initialFit: 'fill' }, quarterTurn, [0, 0, 400, 200]],
+    ['turning back', {}, [(image: any) => image.$rotate('33deg'), (image: any) => image.$rotate('-33deg')], [50, 0, 300, 200]],
+    ['flipping back', {}, [(image: any) => image.$scale(-1, 1), (image: any) => image.$scale(-1, 1)], [50, 0, 300, 200]],
+  ])('is upright after %s while it loads, with %o', async (_name, attributes, [edit, undo], expected) => {
+    const props = reactive({ src: '/a.jpg', passThrough: { image: { attributes } } })
+    const { cropper } = mount(props)
+    await settle()
+    await load(cropper)
+    const image = cropper.value!.image!
+    edit!(image)
+    props.src = '/b.jpg'
+    await nextTick()
+    undo!(image)
+    await load(cropper)
+    expect(box(cropper)).toEqual(expected)
+    const [a, b, c, d] = image.$getTransform()
+    expect([a, d].every(value => value! > 0)).toBe(true)
+    expect(Math.abs(b!) + Math.abs(c!)).toBeLessThan(1e-9)
   })
 
   it('keeps the user\'s rotation when the same image loads again', async () => {
